@@ -18,12 +18,18 @@ import secrets
 import httpx
 from fastapi import HTTPException
 
+from .auth import IS_PROD
+
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET")
 
 
 def provider_name() -> str:
-    return "razorpay" if (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) else "mock"
+    if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET:
+        return "razorpay"
+    if IS_PROD:
+        raise HTTPException(503, "Payments are not configured.")
+    return "mock"
 
 
 def create_order(amount_inr: int, receipt: str) -> dict:
@@ -44,6 +50,8 @@ def create_order(amount_inr: int, receipt: str) -> dict:
 
 def verify(payment_row, provider_payment_id: str | None, signature: str | None) -> None:
     """Raises HTTPException(400) when the payment cannot be verified."""
+    if payment_row["provider"] != provider_name():
+        raise HTTPException(409, "Payment provider changed. Contact support before retrying.")
     if payment_row["provider"] == "razorpay":
         if not (provider_payment_id and signature):
             raise HTTPException(400, "Missing payment verification details.")
@@ -63,7 +71,7 @@ def verify(payment_row, provider_payment_id: str | None, signature: str | None) 
 def request_refund(payment):
     """Submit once. Ambiguous results stay pending for provider reconciliation."""
     pid = payment["provider_payment_id"]
-    if not pid or provider_name() != "razorpay":
+    if not pid or not (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET):
         return None
     try:
         response = httpx.post(

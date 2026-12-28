@@ -80,3 +80,11 @@ class WorkflowTests(unittest.TestCase):
             refund.assert_called_once()
         with self.db.get_db() as db:
             self.assertEqual(db.execute("SELECT status FROM payments").fetchone()[0], "refund_pending")
+
+    def test_production_cannot_confirm_mock_payments(self):
+        from fastapi import HTTPException
+        from app import payments
+        with patch.object(payments, "IS_PROD", True), patch.object(payments, "RAZORPAY_KEY_ID", None):
+            with self.assertRaises(HTTPException) as error:
+                payments.verify({"provider": "mock"}, None, None)
+            self.assertEqual(error.exception.status_code, 503)
