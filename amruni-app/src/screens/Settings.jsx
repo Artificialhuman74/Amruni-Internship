@@ -10,7 +10,7 @@ import { AnimatePresence } from 'framer-motion';
 import { useToast } from '../components/Toast';
 import { confirm } from '../lib/haptics';
 import { getContacts, addContact, deleteContact } from '../lib/sosService';
-import { meApi } from '../services/api';
+import { api, meApi } from '../services/api';
 import { insuranceApi } from '../services/insuranceApi';
 import { intakeApi } from '../services/intakeApi';
 import { summaryLine } from '../lib/insurance';
@@ -19,14 +19,33 @@ import { permissionState, requestPermission, notificationsSupported } from '../l
 import { clearOfflineData } from '../lib/offline';
 import { useEffect } from 'react';
 import {
-  IconUser, IconSprout, IconRecords, IconHospital, IconBell, IconLock,
-  IconShield, IconPregnant, IconHome, IconPlus, IconClose, IconSettings,
+  IconUser, IconSprout, IconRecords, IconBell, IconLock,
+  IconShield, IconPregnant, IconHome, IconPlus, IconClose,
   IconStar, IconSend, IconLogout, FlagIN, IconStethoscope, IconLeaf,
 } from '../icons.jsx';
 
 export default function Settings() {
   const navigate = useNavigate();
   const toast = useToast();
+  const [feedback, setFeedback] = useState('');
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  function openFeedback(kind) {
+    setDraft('');
+    setFeedback(kind);
+  }
+  async function sendFeedback() {
+    setSending(true);
+    try {
+      await api.put('/me/feedback/' + feedback, { value: draft.trim() });
+      setFeedback('');
+      toast('Thank you. Your response was saved.', { icon: 'check' });
+    } catch {
+      toast('Could not save your response. Please retry.', { icon: 'warning' });
+    } finally {
+      setSending(false);
+    }
+  }
   const { state, dispatch } = useApp();
   const { name, dob, lifeStage } = state.user;
   const { notifications, anonymousMode, pregnancyMode, conceiveMode } = state.settings;
@@ -102,7 +121,8 @@ export default function Settings() {
   }, [phoneId, dispatch]);
 
   const stageInfo = LIFE_STAGES.find(s => s.id === lifeStage);
-  const age = dob ? Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)) : null;
+  const [today] = useState(() => Date.now());
+  const age = dob ? Math.floor((today - new Date(dob)) / (365.25 * 86400000)) : null;
 
   function saveStage() {
     const changed = selectedStage !== lifeStage;
@@ -167,14 +187,14 @@ export default function Settings() {
           <div className="settings-group">
             <div className="settings-group__title">Account</div>
 
-            <div className="settings-item" onClick={() => setStageSheet(true)} role="button" tabIndex={0}>
+            <button type="button" className="settings-item" style={{ width: "100%", textAlign: "left" }} onClick={() => setStageSheet(true)}>
               <div className="settings-item__icon">{stageInfo?.Icon ? <stageInfo.Icon size={20} /> : <IconSprout size={20} />}</div>
               <div style={{ flex: 1 }}>
                 <div className="settings-item__label">Life stage</div>
                 <div className="settings-item__desc">{stageInfo?.label ?? 'Not set'}</div>
               </div>
               <ChevronRight />
-            </div>
+            </button>
 
             {/* Sits in Account rather than under a heading of its own: to the
                 woman filling it in this is a fact about her, alongside her life
@@ -194,14 +214,6 @@ export default function Settings() {
               <ChevronRight />
             </div>
 
-            <div className="settings-item" role="button" tabIndex={0}>
-              <div className="settings-item__icon"><IconHospital size={20} /></div>
-              <div style={{ flex: 1 }}>
-                <div className="settings-item__label">Linked hospitals</div>
-                <div className="settings-item__desc">Manage hospital associations</div>
-              </div>
-              <ChevronRight />
-            </div>
           </div>
         </motion.div>
 
@@ -268,7 +280,7 @@ export default function Settings() {
             <div className="settings-item">
               <div className="settings-item__icon"><IconBell size={20} /></div>
               <div style={{ flex: 1 }}>
-                <div className="settings-item__label">Push notifications</div>
+                <div className="settings-item__label">Reminders while the app is open</div>
                 <div className="settings-item__desc">
                   {permissionState() === 'denied'
                     ? 'Blocked in your browser settings for this site'
@@ -319,14 +331,14 @@ export default function Settings() {
               </button>
             </div>
 
-            <div className="settings-item" role="button" tabIndex={0}>
+            <button type="button" className="settings-item" style={{ width: "100%", textAlign: "left" }} onClick={() => navigate('/privacy')}>
               <div className="settings-item__icon"><IconShield size={20} /></div>
               <div style={{ flex: 1 }}>
                 <div className="settings-item__label">Privacy policy</div>
                 <div className="settings-item__desc">How your data is used and protected</div>
               </div>
               <ChevronRight />
-            </div>
+            </button>
           </div>
         </motion.div>
 
@@ -419,14 +431,14 @@ export default function Settings() {
               </div>
               <ChevronRight />
             </div>
-            <div className="settings-item" onClick={() => setCaretakerSheet(true)} role="button" tabIndex={0}>
+            <button type="button" className="settings-item" style={{ width: "100%", textAlign: "left" }} onClick={() => setCaretakerSheet(true)}>
               <div className="settings-item__icon"><IconHome size={20} /></div>
               <div style={{ flex: 1 }}>
                 <div className="settings-item__label">Elderly care mode</div>
                 <div className="settings-item__desc">Set up on behalf of a family member</div>
               </div>
               <ChevronRight />
-            </div>
+            </button>
           </div>
         </motion.div>
 
@@ -450,7 +462,7 @@ export default function Settings() {
                       const updated = sosContacts.filter(contact => contact.id !== c.id);
                       dispatch({ type: 'SET_SOS_CONTACTS', payload: updated });
                       toast('Contact removed', { icon: 'trash' });
-                    } catch (e) {
+                    } catch {
                       toast('Failed to remove contact', { icon: 'warning' });
                     }
                   }}
@@ -468,7 +480,7 @@ export default function Settings() {
                 </button>
               </div>
             ))}
-            <div
+            <button type="button" style={{ width: "100%", textAlign: "left" }}
               className="settings-item"
               onClick={() => {
                 if (sosContacts.length >= 5) {
@@ -479,8 +491,6 @@ export default function Settings() {
                 setContactPhone('');
                 setContactSheet(true);
               }}
-              role="button"
-              tabIndex={0}
             >
               <div className="settings-item__icon" style={{ background: 'var(--clr-emergency-soft)', color: 'var(--clr-emergency)' }}><IconPlus size={20} /></div>
               <div style={{ flex: 1 }}>
@@ -488,7 +498,7 @@ export default function Settings() {
                 <div className="settings-item__desc">{sosContacts.length}/5 contacts added</div>
               </div>
               <ChevronRight />
-            </div>
+            </button>
           </div>
         </motion.div>
 
@@ -496,14 +506,6 @@ export default function Settings() {
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.38, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}>
           <div className="settings-group">
             <div className="settings-group__title">App</div>
-            <div className="settings-item" onClick={() => navigate('/admin')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>
-              <div className="settings-item__icon"><IconSettings size={20} /></div>
-              <div style={{ flex: 1 }}>
-                <div className="settings-item__label">Admin Portal</div>
-                <div className="settings-item__desc">Manage doctors and services</div>
-              </div>
-              <ChevronRight />
-            </div>
             {/* DEV ONLY — stripped from production builds (import.meta.env.DEV === false).
                 Tracked in PRODUCTION_CHECKLIST.md; must never ship enabled. */}
             {import.meta.env.DEV && (
@@ -516,34 +518,28 @@ export default function Settings() {
                 <ChevronRight />
               </div>
             )}
-            <div className="settings-item" role="button" tabIndex={0}>
+            <button type="button" className="settings-item" style={{ width: "100%", textAlign: "left" }} onClick={() => openFeedback('rating')}>
               <div className="settings-item__icon"><IconStar size={20} /></div>
               <div style={{ flex: 1 }}>
                 <div className="settings-item__label">Rate Amruni</div>
                 <div className="settings-item__desc">Help us improve</div>
               </div>
               <ChevronRight />
-            </div>
-            <div className="settings-item" role="button" tabIndex={0}>
+            </button>
+            <button type="button" className="settings-item" style={{ width: "100%", textAlign: "left" }} onClick={() => openFeedback('feedback')}>
               <div className="settings-item__icon"><IconSend size={20} /></div>
               <div style={{ flex: 1 }}>
                 <div className="settings-item__label">Send feedback</div>
                 <div className="settings-item__desc">Questions, suggestions, or concerns</div>
               </div>
               <ChevronRight />
-            </div>
-            <div
-              className="settings-item"
-              onClick={() => setLogoutSheet(true)}
-              role="button"
-              tabIndex={0}
-              style={{ cursor: 'pointer' }}
-            >
+            </button>
+            <button type="button" className="settings-item" style={{ width: "100%", textAlign: "left" }} onClick={() => setLogoutSheet(true)}>
               <div className="settings-item__icon" style={{ color: 'var(--clr-brand)' }}><IconLogout size={20} /></div>
               <div style={{ flex: 1 }}>
                 <div className="settings-item__label" style={{ color: 'var(--clr-brand)' }}>Sign out</div>
               </div>
-            </div>
+            </button>
           </div>
         </motion.div>
 
@@ -599,6 +595,23 @@ export default function Settings() {
         </div>
       </BottomSheet>
 
+      <BottomSheet open={!!feedback} onClose={() => !sending && setFeedback('')}
+        title={feedback === 'rating' ? 'Rate Amruni' : 'Send feedback'}>
+        {feedback === 'rating' ? (
+          <select aria-label="Rating" value={draft} onChange={e => setDraft(e.target.value)}>
+            <option value="">Choose a rating</option>
+            {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} / 5</option>)}
+          </select>
+        ) : (
+          <textarea aria-label="Feedback" rows={5} maxLength={1500} value={draft}
+            placeholder="Please leave out personal medical information."
+            onChange={e => setDraft(e.target.value)} />
+        )}
+        <p>Submitting replaces your previous response.</p>
+        <button className="btn btn--primary" disabled={!draft.trim() || sending} onClick={sendFeedback}>
+          {sending ? 'Saving…' : 'Submit'}
+        </button>
+      </BottomSheet>
       <BottomSheet open={stageSheet} onClose={() => setStageSheet(false)} title="Change life stage">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)' }}>
           {LIFE_STAGES.map(stage => (
@@ -711,13 +724,13 @@ export default function Settings() {
                   phone: contactPhone.trim(),
                   relation: contactRelation.trim(),
                 };
-                const newId = await addContact(newContact);
-                const updated = [...sosContacts, { ...newContact, id: newId, userId: phoneId }];
+                const saved = await addContact(newContact);
+                const updated = [...sosContacts.filter(c => c.phone !== saved.phone), saved];
                 dispatch({ type: 'SET_SOS_CONTACTS', payload: updated });
                 setContactSheet(false);
                 confirm();
                 toast('Contact added', { icon: 'check' });
-              } catch (e) {
+              } catch {
                 toast('Failed to add contact', { icon: 'warning' });
               } finally {
                 setIsSaving(false);

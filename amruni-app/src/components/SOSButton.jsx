@@ -282,7 +282,7 @@ export default function SOSButton({ dockState, place, columnRef, navRef, onNearD
   const tucked = !dockState.docked && !dragging && !counting;
   const lean = tucked ? (dockState.side === 'left' ? -13 : 13) : 0;
 
-  const label = isActive ? 'Cancel the active SOS alert' : 'SOS — tap to open, hold to send an alert';
+  const label = isActive ? 'Open SOS Center' : 'SOS — tap to open, hold to send an alert';
 
   return (
     <>
@@ -344,7 +344,7 @@ export default function SOSButton({ dockState, place, columnRef, navRef, onNearD
             </AnimatePresence>
 
             <p className="sos-countdown__text">
-              Sending your location to your trusted contacts.
+              Preparing an alert for your trusted contacts.
             </p>
 
             {/* The digit above is decorative motion; this is what actually

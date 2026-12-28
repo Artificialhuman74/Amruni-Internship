@@ -1,3 +1,4 @@
+import { getContacts } from '../lib/sosService';
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useReducer, useEffect, useRef } from 'react';
 import { getToken, setToken, meApi } from '../services/api';
@@ -137,6 +138,8 @@ function reducer(state, action) {
       return { ...state, sos: { ...state.sos, activeSession: null } };
     case 'LOGOUT':
       return { ...initialState };
+    case 'RESTORE_PROFILE':
+      return { ...state, ...stateFromServer(action.payload, state.auth.phone, state) };
     case 'HYDRATE':
       // Merge, don't replace: the server payload only covers the synced slices,
       // so client-only state (SOS session, contacts) must survive hydration.
@@ -164,7 +167,7 @@ export function AppProvider({ children }) {
         pregnancy: { ...init.pregnancy, ...parsed.pregnancy },
         health: { ...init.health, ...parsed.health },
         settings: { ...init.settings, ...parsed.settings },
-        sos: parsed.sos || init.sos,
+        sos: { ...init.sos, ...parsed.sos, activeSession: null },
       };
       // A session is only valid if the API token is still present.
       if (merged.auth?.isAuthenticated && !getToken()) {
@@ -181,6 +184,19 @@ export function AppProvider({ children }) {
   // data never overwrites the account.
   const hydratedRef = useRef(false);
   const syncTimerRef = useRef(null);
+  const sosSession = useRef(null);
+  useEffect(() => {
+    if (!state.auth.isAuthenticated) return;
+    let cancelled = false;
+    getContacts().then(contacts => {
+      if (!cancelled) dispatch({ type: 'SET_SOS_CONTACTS', payload: contacts });
+    }).catch(() => { /* keep cached emergency contacts offline */ });
+    return () => {
+      cancelled = true;
+      sosSession.current?.abort();
+      sosSession.current = null;
+    };
+  }, [state.auth.isAuthenticated, state.auth.phone]);
 
   useEffect(() => {
     localStorage.setItem('amruni_state', JSON.stringify(state));
@@ -196,7 +212,7 @@ export function AppProvider({ children }) {
     meApi.get()
       .then((payload) => {
         if (cancelled) return;
-        dispatch({ type: 'HYDRATE', payload: stateFromServer(payload, state.auth.phone, state) });
+        dispatch({ type: 'RESTORE_PROFILE', payload });
         hydratedRef.current = true;
       })
       .catch((err) => {
@@ -238,7 +254,7 @@ export function AppProvider({ children }) {
   }
 
   return (
-    <AppContext.Provider value={{ state, dispatch, hydrateFromServer }}>
+    <AppContext.Provider value={{ state, dispatch, hydrateFromServer, sosSession }}>
       {children}
     </AppContext.Provider>
   );

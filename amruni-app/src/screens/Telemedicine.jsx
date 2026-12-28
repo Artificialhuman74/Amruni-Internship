@@ -3,11 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SPECIALTIES } from '../data/mock';
 import { appointmentApi } from '../services/appointmentApi';
-import BottomSheet from '../components/BottomSheet';
-import SuccessCheck from '../components/SuccessCheck';
-import { confirm } from '../lib/haptics';
 import DoctorAvatar from '../components/DoctorAvatar';
-import { IconSearch, IconStar, IconVideo, IconChat } from '../icons.jsx';
+import { IconSearch, IconStar } from '../icons.jsx';
 
 const stagger = {
   hidden: {},
@@ -27,9 +24,6 @@ export default function Telemedicine() {
   const [specialty, setSpecialty] = useState(
     SPECIALTIES.includes(requested) ? requested : 'All',
   );
-  const [selected, setSelected] = useState(null);
-  const [bookMode, setBookMode] = useState(null); // null | 'video' | 'chat'
-  const [booked, setBooked] = useState(false);
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -81,17 +75,6 @@ export default function Telemedicine() {
       const bExp = parseInt(b.exp.replace(/\D/g, '')) || 0;
       return bExp - aExp;
     });
-  }
-
-  async function handleBook() {
-    await new Promise(r => setTimeout(r, 900));
-    setBooked(true);
-    confirm();
-    setTimeout(() => {
-      setBooked(false);
-      setSelected(null);
-      setBookMode(null);
-    }, 2000);
   }
 
   return (
@@ -225,106 +208,6 @@ export default function Telemedicine() {
         </motion.div>
       )}
 
-      {/* Doctor detail sheet */}
-      <BottomSheet open={!!selected && !bookMode} onClose={() => setSelected(null)} title="">
-        {selected && (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', marginBottom: 'var(--sp-6)' }}>
-              <DoctorAvatar doctor={selected} size={64} />
-              <div>
-                <div style={{ fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--clr-ink)' }}>{selected.name}</div>
-                <div style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginTop: 2 }}>{selected.specialty}</div>
-                <div style={{ display: 'flex', gap: 'var(--sp-3)', marginTop: 'var(--sp-2)' }}>
-                  <span className="doctor-rating"><IconStar size={13} fill="currentColor" strokeWidth={0} /> {selected.rating} ({selected.reviews} reviews)</span>
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 'var(--sp-3)', marginBottom: 'var(--sp-5)' }}>
-              {[[IconVideo, 'Video', 'video'], ...(selected.phone ? [[IconChat, 'Chat', 'chat']] : [])].map(([ModeIcon, label, mode]) => (
-                <button
-                  key={mode}
-                  onClick={() => setBookMode(mode)}
-                  style={{
-                    flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center',
-                    gap: 'var(--sp-2)', padding: 'var(--sp-4) var(--sp-3)',
-                    background: 'var(--clr-surface-2)', borderRadius: 'var(--radius-lg)',
-                    border: '1.5px solid var(--clr-border)', cursor: 'pointer',
-                    fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--clr-ink)',
-                    transition: 'background var(--dur-fast)',
-                  }}
-                >
-                  <span style={{ color: 'var(--clr-brand)', display: 'flex' }}><ModeIcon size={22} /></span>
-                  {label}
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--clr-ink-muted)', fontWeight: 500 }}>
-                    {mode === 'chat' ? `₹${Math.round(parseInt(selected.fee.replace(/\D/g, '')) / 3)}` : selected.fee}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div style={{ background: 'var(--clr-surface-2)', borderRadius: 'var(--radius-md)', padding: 'var(--sp-4)', marginBottom: 'var(--sp-5)' }}>
-              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginBottom: 'var(--sp-2)' }}>Languages</p>
-              <p style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--clr-ink)' }}>{selected.lang.join(' · ')}</p>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyComposite: 'space-between', justifyContent: 'space-between', marginBottom: 'var(--sp-5)' }}>
-              <div>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)' }}>Next available</p>
-                <p style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--clr-success)', marginTop: 2 }}>{selected.nextSlot}</p>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)' }}>Video fee</p>
-                <p style={{ fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--clr-ink)', marginTop: 2 }}>{selected.fee}</p>
-                {selected.phone && (
-                  <p style={{ fontSize: 'var(--text-xs)', color: 'var(--clr-ink-muted)', marginTop: 2 }}>Chat: ₹{Math.round(parseInt(selected.fee.replace(/\D/g, '')) / 3)}</p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </BottomSheet>
-
-      {/* Booking mode sheet */}
-      <BottomSheet open={!!bookMode} onClose={() => setBookMode(null)} title={`Book ${bookMode} consultation`}>
-        {selected && bookMode && (
-          <div>
-            {booked ? (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                style={{ textAlign: 'center', padding: 'var(--sp-8) 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}
-              >
-                <div style={{ marginBottom: 'var(--sp-5)' }}>
-                  <SuccessCheck size={64} />
-                </div>
-                <p style={{ fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--clr-ink)' }}>Appointment booked</p>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginTop: 'var(--sp-2)' }}>
-                  {selected.name} · {selected.nextSlot}
-                </p>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginTop: 'var(--sp-2)' }}>
-                  We’ll send a reminder before it starts.
-                </p>
-              </motion.div>
-            ) : (
-              <>
-                <div style={{ background: 'var(--clr-surface-2)', borderRadius: 'var(--radius-md)', padding: 'var(--sp-4)', marginBottom: 'var(--sp-5)' }}>
-                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)' }}>Appointment slot</p>
-                  <p style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--clr-ink)', marginTop: 4 }}>{selected.nextSlot}</p>
-                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginTop: 2 }}>{selected.name} · {bookMode === 'chat' ? `₹${Math.round(parseInt(selected.fee.replace(/\D/g, '')) / 3)}` : selected.fee}</p>
-                </div>
-                <p style={{ fontSize: 'var(--text-xs)', color: 'var(--clr-ink-subtle)', marginBottom: 'var(--sp-5)', lineHeight: 1.6 }}>
-                  Your prescription and notes will be available after the consultation, shareable with one tap.
-                </p>
-                <button className="btn btn--primary" onClick={handleBook}>
-                  Confirm booking · {bookMode === 'chat' ? `₹${Math.round(parseInt(selected.fee.replace(/\D/g, '')) / 3)}` : selected.fee}
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </BottomSheet>
     </div>
   );
 }

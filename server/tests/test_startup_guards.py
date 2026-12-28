@@ -23,6 +23,9 @@ def _run_boot(extra_env: dict[str, str], code: str = "import app.main") -> subpr
             "RAZORPAY_KEY_ID": "test_key_id",
             "RAZORPAY_KEY_SECRET": "test_key_secret",
         }
+        # Windows asyncio loads Winsock providers via the system directory.
+        if os.name == "nt":
+            env["SystemRoot"] = os.environ["SystemRoot"]
         env.update(extra_env)
         return subprocess.run(
             [sys.executable, "-c", code],

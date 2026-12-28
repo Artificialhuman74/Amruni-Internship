@@ -1,3 +1,4 @@
+import { useSOSActivation } from '../lib/useSOSActivation';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -8,10 +9,10 @@ import PregnancySymptoms from '../components/PregnancySymptoms';
 import PregnancyKickCounter from '../components/PregnancyKickCounter';
 import MoodLogSection from '../components/MoodLogSection';
 import { useToast } from '../components/Toast';
-import { confirm, warn } from '../lib/haptics';
+import { confirm } from '../lib/haptics';
 import { appointmentApi } from '../services/appointmentApi';
 import { addContact as saveContact, getContacts } from '../lib/sosService';
-import { IconStar, IconLink, IconCheck, IconPill, IconAppointment, IconMood } from '../icons.jsx';
+import { IconStar, IconLink, IconPill, IconAppointment, IconMood } from '../icons.jsx';
 
 const BABY_SIZE = ['Poppy seed','Sesame','Blueberry','Raspberry','Green olive','Prune','Lime','Lemon','Peach','Apple','Avocado','Turnip','Bell pepper','Tomato','Onion','Sweet potato','Mango','Banana','Papaya','Carrot','Corn','Spaghetti squash','Rutabaga','Eggplant','Acorn squash','Butternut squash','Cauliflower','Cabbage','Pineapple','Coconut','Jicama','Bok choy','Celery root','Honeydew melon','Cantaloupe','Romaine lettuce','Swiss chard','Watermelon','Pumpkin','Mini watermelon'];
 
@@ -113,13 +114,15 @@ export default function Pregnancy() {
     toast('Your dates are updated', { icon: 'calendar' });
   }
 
-  function handlePanic() {
+  const { activateSOS } = useSOSActivation();
+  async function handlePanic() {
     if (panicState === 'idle') {
       setPanicState('confirm');
       setTimeout(() => setPanicState(s => s === 'confirm' ? 'idle' : s), 5000);
     } else if (panicState === 'confirm') {
-      setPanicState('triggered');
-      warn();
+      setPanicState('sending');
+      const ok = await activateSOS();
+      setPanicState(ok ? 'queued' : 'unknown');
       setTimeout(() => setPanicState('idle'), 4000);
     }
   }
@@ -309,12 +312,14 @@ export default function Pregnancy() {
           >
             {panicState === 'idle' && <><AlertIcon /> Emergency alert</>}
             {panicState === 'confirm' && <><AlertIcon /> Tap again to confirm</>}
-            {panicState === 'triggered' && <><IconCheck size={18} /> Contacts notified</>}
+            {panicState === 'sending' && 'Requesting help…'}
+            {panicState === 'queued' && 'SMS accepted by provider'}
+            {panicState === 'unknown' && 'Unconfirmed — call directly'}
           </button>
           <p style={{ textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--clr-ink-subtle)', marginTop: 'var(--sp-3)', lineHeight: 1.6 }}>
-            {panicState === 'idle' && 'Notifies your trusted contacts and pre-booked hospital.'}
+            {panicState === 'idle' && 'Request an SMS to your saved emergency contacts.'}
             {panicState === 'confirm' && 'Tap once more to send the alert to your contacts.'}
-            {panicState === 'triggered' && 'Your contacts have been alerted. Stay calm.'}
+            {panicState === 'queued' && 'Delivery is unconfirmed.'}
           </p>
         </motion.div>
       </div>

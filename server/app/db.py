@@ -194,6 +194,13 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 CREATE INDEX IF NOT EXISTS idx_appointments_user ON appointments(user_id);
 
+CREATE TABLE IF NOT EXISTS app_feedback (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  content TEXT NOT NULL,
+  PRIMARY KEY (user_id, kind)
+);
+
 CREATE TABLE IF NOT EXISTS payments (
   id             TEXT PRIMARY KEY,
   appointment_id TEXT NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
@@ -701,6 +708,9 @@ def init_db():
         # Set when a caretaker paid through a care link. It is what makes the
         # confirm endpoint safe: a token may only settle payments it created.
         _ensure_column(db, "payments", "share_token", "TEXT")
+        _ensure_column(db, "payments", "provider_payment_id", "TEXT")
+        _ensure_column(db, "payments", "refund_id", "TEXT")
+        _ensure_column(db, "appointments", "patient_rating", "INTEGER")
         # What she told us herself, at sign-up and since. Kept beside the
         # clinical list rather than instead of it: the doctor needs to know
         # which entries are her report and which are a clinician's, and one

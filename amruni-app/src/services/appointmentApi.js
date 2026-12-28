@@ -46,8 +46,8 @@ export const appointmentApi = {
   cancelAppointment: async (appointmentId) =>
     (await api.delete(`/appointments/${appointmentId}`)).data,
 
-  completeAppointment: async (appointmentId) =>
-    (await api.post(`/appointments/${appointmentId}/complete`)).data,
+  rateAppointment: async (id, rating) =>
+    (await api.put(`/appointments/${id}/rating`, { rating })).data,
 
   // ---- prescriptions ----
 

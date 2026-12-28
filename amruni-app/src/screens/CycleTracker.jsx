@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useApp, useCycleData } from '../context/AppContext';
@@ -58,7 +58,7 @@ export default function CycleTracker() {
 
   const today = new Date().toISOString().split('T')[0];
 
-  function fetchPredictions(retryOnNotReady = false) {
+  const fetchPredictions = useCallback(function fetchPredictions(retryOnNotReady = false) {
     meApi.cyclePredictions()
       .then((data) => {
         setMl(data);
@@ -70,12 +70,12 @@ export default function CycleTracker() {
         }
       })
       .catch(() => setMl({ ready: false, offline: true }));
-  }
+  }, []);
 
   useEffect(() => {
     fetchPredictions(true);
     return () => clearTimeout(refetchTimer.current);
-  }, []);
+  }, [fetchPredictions]);
 
   // After a log saves, the state provider syncs to the server (debounced
   // 700ms); refresh predictions once that flush has landed.

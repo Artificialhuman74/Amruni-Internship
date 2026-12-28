@@ -190,7 +190,7 @@ export default function MentalHealth() {
             </button>
           </div>
         </div>
-        <NimhansSheet open={nimhansOpen} onClose={() => setNimhansOpen(false)} anonymous={anonymous} dispatch={dispatch} />
+        <NimhansSheet open={nimhansOpen} onClose={() => setNimhansOpen(false)} anonymous={anonymous} />
       </div>
     );
   }
@@ -319,12 +319,12 @@ export default function MentalHealth() {
         </motion.div>
       </div>
 
-      <NimhansSheet open={nimhansOpen} onClose={() => setNimhansOpen(false)} anonymous={anonymous} dispatch={dispatch} />
+      <NimhansSheet open={nimhansOpen} onClose={() => setNimhansOpen(false)} anonymous={anonymous} />
     </div>
   );
 }
 
-function NimhansSheet({ open, onClose, anonymous, dispatch }) {
+function NimhansSheet({ open, onClose, anonymous }) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Connect to NIMHANS">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>

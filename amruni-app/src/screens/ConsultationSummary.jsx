@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { apiError } from '../services/api';
 import { appointmentApi } from '../services/appointmentApi';
-import { useVideoCall } from '../hooks/useVideoCall';
 import SuccessCheck from '../components/SuccessCheck';
 import { confirm } from '../lib/haptics';
 import DoctorAvatar from '../components/DoctorAvatar';
@@ -11,7 +10,6 @@ import { IconStar, IconPrescription } from '../icons.jsx';
 export default function ConsultationSummary() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { setActiveAppointment } = useVideoCall();
   const [appointment, setAppointment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [rating, setRating] = useState(0);
@@ -29,9 +27,7 @@ export default function ConsultationSummary() {
         const appt = await appointmentApi.getAppointment(id);
         if (appt) {
           setAppointment(appt);
-          setActiveAppointment(appt);
-          // Mark appointment as completed so it is cleared from UPCOMING list
-          await appointmentApi.completeAppointment(id);
+          setRatingSubmitted(Boolean(appt.patientRating));
           if (appt.record) {
             const meta = await appointmentApi.getPrescriptionMeta(id).catch(() => null);
             setRxMeta(meta);
@@ -44,12 +40,18 @@ export default function ConsultationSummary() {
       }
     }
     loadAppointment();
-  }, [id, setActiveAppointment]);
+  }, [id]);
 
-  const handleRateSubmit = () => {
-    if (rating === 0) return;
-    setRatingSubmitted(true);
-    confirm();
+  const [ratingError, setRatingError] = useState('');
+  const handleRateSubmit = async () => {
+    if (!rating) return;
+    try {
+      await appointmentApi.rateAppointment(id, rating);
+      setRatingSubmitted(true);
+      confirm();
+    } catch {
+      setRatingError('Rating was not saved. Please try again.');
+    }
   };
 
   const handleDownloadPrescription = async () => {
@@ -103,6 +105,14 @@ export default function ConsultationSummary() {
         <div className="spinner"></div>
       </div>
     );
+  }
+
+  if (!appointment || appointment.status !== 'completed') {
+    return <main className="screen screen--light" style={{ padding: 24 }}>
+      <h1>{appointment ? 'Consultation not completed' : 'Appointment unavailable'}</h1>
+      <button className="btn btn--primary" onClick={() => window.location.reload()}>Retry</button>
+      <button className="btn btn--ghost" onClick={() => navigate('/consult')}>Back to consultations</button>
+    </main>;
   }
 
   const doctorName = appointment?.doctor?.name || 'Doctor';
@@ -246,6 +256,7 @@ export default function ConsultationSummary() {
         background: 'var(--clr-surface-2)', border: '1px solid var(--clr-border)',
         borderRadius: 'var(--radius-lg)', padding: 'var(--sp-5)', textAlign: 'center', marginBottom: 'var(--sp-6)'
       }}>
+        {ratingError && !ratingSubmitted && <p role="alert">{ratingError}</p>}
         {ratingSubmitted ? (
           <div>
             <p style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--clr-success)', display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-2)' }}><IconStar size={15} fill="currentColor" strokeWidth={0} /> Thank you for your feedback!</p>

@@ -37,7 +37,7 @@ const CONSENTS = [
   { id: 'analytics', required: false, label: 'I allow anonymous usage insights to help improve Amruni. (Optional)' },
 ];
 
-export default function PrivacyFirst() {
+export default function PrivacyFirst({ readOnly = false }) {
   const navigate = useNavigate();
   const [checked, setChecked] = useState({});
 
@@ -115,6 +115,7 @@ export default function PrivacyFirst() {
           </p>
         </motion.section>
 
+        {readOnly ? <button className="btn btn--primary" onClick={() => navigate('/settings')}>Back to settings</button> : <>
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
@@ -148,6 +149,7 @@ export default function PrivacyFirst() {
         >
           Continue
         </button>
+        </>}
 
         {/* At the very end of the page, where she arrives only by scrolling
             past the whole promise — the last thing read before she decides. */}

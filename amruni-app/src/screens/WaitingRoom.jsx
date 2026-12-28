@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { appointmentApi } from '../services/appointmentApi';
-import { useVideoCall } from '../hooks/useVideoCall';
 import { confirm } from '../lib/haptics';
 import DoctorAvatar from '../components/DoctorAvatar';
 import { IconChat, IconVideo } from '../icons.jsx';
@@ -9,11 +8,10 @@ import { IconChat, IconVideo } from '../icons.jsx';
 export default function WaitingRoom() {
   const { appointmentId } = useParams();
   const navigate = useNavigate();
-  const { setActiveAppointment } = useVideoCall();
   const [appointment, setAppointment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(null);
-  const [doctorReady, setDoctorReady] = useState(false);
+  const doctorReady = secondsLeft === 0;
 
   // Calculate seconds until the scheduled appointment time
   const calcSecondsUntilAppointment = useCallback((appt) => {
@@ -44,14 +42,12 @@ export default function WaitingRoom() {
       try {
         const appt = await appointmentApi.getAppointment(appointmentId);
         setAppointment(appt);
-        setActiveAppointment(appt);
 
         // Calculate real countdown
         const secs = calcSecondsUntilAppointment(appt);
         if (secs <= 0) {
           // Appointment time already passed or is now — doctor is ready
           setSecondsLeft(0);
-          setDoctorReady(true);
           confirm();
         } else {
           setSecondsLeft(secs);
@@ -63,54 +59,48 @@ export default function WaitingRoom() {
       }
     }
     loadAppointment();
-  }, [appointmentId, setActiveAppointment, calcSecondsUntilAppointment]);
+  }, [appointmentId, calcSecondsUntilAppointment]);
 
   // Countdown timer — ticks every second until 0
   useEffect(() => {
     if (loading || secondsLeft === null || doctorReady) return;
-    if (secondsLeft <= 0) {
-      setDoctorReady(true);
-      confirm();
-      return;
-    }
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setDoctorReady(true);
-          confirm();
-          return 0;
-        }
-        return prev - 1;
-      });
+    const timer = setTimeout(() => {
+      const remaining = calcSecondsUntilAppointment(appointment);
+      setSecondsLeft(remaining);
+      if (remaining === 0) confirm();
     }, 1000);
-    return () => clearInterval(timer);
-  }, [loading, secondsLeft, doctorReady]);
+    return () => clearTimeout(timer);
+  }, [loading, secondsLeft, doctorReady, appointment, calcSecondsUntilAppointment]);
 
+  const [notice, setNotice] = useState('');
   const handleCancel = async () => {
-    if (window.confirm('Are you sure you want to cancel this appointment?')) {
-      await appointmentApi.cancelAppointment(appointmentId);
+    if (!window.confirm('Cancel this appointment?')) return;
+    try {
+      const result = await appointmentApi.cancelAppointment(appointmentId);
+      if (result.refundPending) window.alert('Cancelled. Refund pending, please check with support.');
       navigate('/consult');
+    } catch {
+      setNotice('Cancellation unconfirmed. Refresh before trying again.');
     }
   };
 
   const handleJoin = () => {
-    const isChat = appointment?.consultMode === 'chat';
-    if (isChat && appointment?.doctor?.phone) {
-      // Open WhatsApp with the doctor's number
-      const phone = appointment.doctor.phone.replace(/\D/g, '');
-      const message = encodeURIComponent(
-        `Hi ${appointment.doctor.name}, I have a consultation appointment (ID: ${appointment.appointmentId}). I'd like to start our chat session.`
-      );
-      window.open(`https://wa.me/91${phone}?text=${message}`, '_blank');
-      navigate(`/consultation/${appointmentId}`);
-    } else if (appointment?.meetLink) {
-      // Google Meet link generated automatically when the payment succeeded.
-      window.open(appointment.meetLink, '_blank');
-      navigate(`/consultation/${appointmentId}`);
-    } else {
-      navigate(`/video/${appointmentId}`);
+    if (appointment.status !== 'confirmed') {
+      setNotice('This appointment is not confirmed. Refresh to check its status.');
+      return;
     }
+    const phone = appointment.doctor?.phone?.replace(/\D/g, '');
+    let url = appointment.meetLink;
+    if (appointment.consultMode === 'chat' && phone) {
+      url = 'https://wa.me/' + (phone.length === 10 ? '91' : '') + phone;
+    }
+    if (!url || !url.startsWith('https://')) {
+      setNotice('No meeting link is available. Please contact the clinic.');
+      return;
+    }
+    const tab = window.open(url, '_blank');
+    if (tab) tab.opener = null;
+    setNotice(tab ? 'Return here to rejoin your consultation.' : 'Popup blocked. Allow popups and try again.');
   };
 
   const formatTime = (secs) => {
@@ -134,7 +124,7 @@ export default function WaitingRoom() {
     );
   }
 
-  if (!appointment) {
+  if (!appointment || appointment.status !== "confirmed") {
     return (
       <div className="screen screen--light" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--sp-6)' }}>
         <p style={{ fontWeight: 600, color: 'var(--clr-ink)' }}>No active appointment found.</p>
@@ -172,13 +162,13 @@ export default function WaitingRoom() {
         </div>
 
         <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--clr-ink)', marginTop: 'var(--sp-6)', lineHeight: 1.3 }}>
-          {isChat ? 'Chat Session Ready!' : doctorReady ? 'Doctor is ready!' : 'Appointment Confirmed'}
+          {isChat ? 'Chat Session Ready!' : doctorReady ? 'Appointment time reached' : 'Appointment Confirmed'}
         </h2>
         <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginTop: 'var(--sp-2)', maxWidth: '28ch' }}>
           {isChat
-            ? `Your instant chat channel with ${doctorName} is active. Click below to start.`
+            ? `Open WhatsApp to start your chat.`
             : doctorReady
-            ? `${doctorName} is available. You can join the consultation now.`
+            ? `You can open the meeting now.`
             : `Your video consultation with ${doctorName} is scheduled. Countdown to appointment time.`}
         </p>
 
@@ -249,6 +239,7 @@ export default function WaitingRoom() {
 
       {/* Action Footer */}
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)' }}>
+        {notice && <p role="status">{notice}</p>}
         {isChat || doctorReady ? (
           <button className="btn btn--primary btn-pulse-effect" onClick={handleJoin}>
             <JoinIcon size={18} /> {joinLabel}

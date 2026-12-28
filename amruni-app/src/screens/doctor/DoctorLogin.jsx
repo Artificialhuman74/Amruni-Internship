@@ -19,7 +19,6 @@ export default function DoctorLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const minLen = country.len || 10;
   const isValidPhone = country.code === 'IN' ? /^[6-9]\d{9}$/.test(phone) : phone.length >= 7;
 
   if (getDoctorToken()) {

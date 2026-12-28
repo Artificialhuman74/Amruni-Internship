@@ -46,7 +46,7 @@ export default function WeightTracker() {
 
   const pregnancyMode = Boolean(state.settings?.pregnancyMode) && preg.known;
   const { prePregnancyWeightKg, heightCm } = state.pregnancy;
-  const logs = state.pregnancy.weightLogs ?? [];
+  const logs = state.pregnancy.weightLogs;
 
   const [logOpen, setLogOpen] = useState(false);
   const [entry, setEntry] = useState('');
@@ -55,7 +55,7 @@ export default function WeightTracker() {
   const [baseH, setBaseH] = useState(heightCm ? String(heightCm) : '');
 
   const clean = useMemo(
-    () => logs.filter((l) => isPlausibleWeight(l.weightKg)).sort((a, b) => a.date.localeCompare(b.date)),
+    () => (logs ?? []).filter((l) => isPlausibleWeight(l.weightKg)).sort((a, b) => a.date.localeCompare(b.date)),
     [logs],
   );
   const latest = clean[clean.length - 1] ?? null;

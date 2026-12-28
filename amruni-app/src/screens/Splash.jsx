@@ -55,7 +55,7 @@ export default function Splash() {
       prefersReducedMotion() ? 1600 : 2900,
     );
     return () => clearTimeout(timer);
-  }, []);
+  }, [navigate, signedOut, state.auth.isAuthenticated, state.user.isOnboarded]);
 
   // Signed out, sign-in opens with its own camellia bloom (see PhoneEntry).
   // Playing this splash first would put two flower animations back to back.

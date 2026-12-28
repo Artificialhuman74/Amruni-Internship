@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { useApp } from '../context/AppContext';
-import { VideoProvider } from '../context/VideoContext';
+import { BookingProvider } from '../context/BookingContext';
 import { MoodProvider } from '../context/MoodContext';
 
 import AppShell from '../components/AppShell';
@@ -41,7 +41,6 @@ import ClaimReceipt from '../screens/ClaimReceipt';
 import DoctorProfile from '../screens/DoctorProfile';
 import BookAppointment from '../screens/BookAppointment';
 import WaitingRoom from '../screens/WaitingRoom';
-import VideoCall from '../screens/VideoCall';
 import ConsultationSummary from '../screens/ConsultationSummary';
 import VerifyPrescription from '../screens/VerifyPrescription';
 
@@ -54,7 +53,7 @@ export default function PatientApp() {
   const { isOnboarded } = state.user;
 
   return (
-    <VideoProvider>
+    <BookingProvider>
       <MoodProvider>
         <AnimatePresence mode="wait" initial={false}>
           <Routes location={location} key={location.pathname}>
@@ -63,6 +62,7 @@ export default function PatientApp() {
           <Route path="/care/:token" element={<CareView />} />
           <Route path="/verify-rx" element={<VerifyPrescription />} />
 
+          <Route path="/privacy" element={<PrivacyFirst readOnly />} />
           <Route path="/" element={<Splash />} />
             <Route path="/phone" element={<PhoneEntry />} />
             <Route path="/otp" element={<OTPVerify />} />
@@ -165,7 +165,7 @@ export default function PatientApp() {
           {/* Immersive full-screen consultation, outside the tab shell */}
             <Route
               path="/video/:appointmentId"
-              element={isAuthenticated ? <VideoCall /> : <Navigate to="/phone" replace />}
+              element={isAuthenticated ? <WaitingRoom /> : <Navigate to="/phone" replace />}
             />
 
             {/* Unknown path: a signed-in, onboarded user goes to Home (never
@@ -178,6 +178,6 @@ export default function PatientApp() {
           </Routes>
         </AnimatePresence>
       </MoodProvider>
-    </VideoProvider>
+    </BookingProvider>
   );
 }

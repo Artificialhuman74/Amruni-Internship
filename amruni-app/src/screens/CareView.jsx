@@ -1,3 +1,4 @@
+import { checkout } from '../services/checkout';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -115,15 +116,12 @@ export default function CareView() {
     setPaying(true);
     setError('');
     try {
-      // Razorpay Checkout would open here first with held.payment.keyId /
-      // orderId, handing its payment id and signature to the call below. On the
-      // mock provider the confirm stands alone, exactly as the patient's own
-      // checkout does.
-      await careApi.confirmPayment(token, held.payment.paymentId);
+      const details = await checkout(held.payment);
+      await careApi.confirmPayment(token, held.payment.paymentId, details);
       setHeld(null);
       await refresh();
     } catch {
-      setError('That payment did not go through. The time is still held — try again.');
+      setError('Payment unconfirmed. Check your payment status before retrying.');
     } finally {
       setPaying(false);
     }

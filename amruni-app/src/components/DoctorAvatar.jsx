@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function DoctorAvatar({ doctor, size = 56, style = {} }) {
   if (!doctor) return null;
 

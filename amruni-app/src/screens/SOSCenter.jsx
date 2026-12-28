@@ -60,7 +60,7 @@ export default function SOSCenter() {
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', fontWeight: 500 }}>Emergency</p>
           <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--clr-ink)' }}>SOS Center</h1>
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink-muted)', marginTop: 4 }}>
-            Hold the SOS button to alert your emergency contacts instantly.
+            Hold the SOS button to request help from your saved contacts.
           </p>
         </motion.div>
 
@@ -87,7 +87,7 @@ export default function SOSCenter() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
               <div style={{ width: 24, height: 24, borderRadius: 'var(--radius-full)', background: 'var(--clr-brand-soft)', color: 'var(--clr-brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-xs)', fontWeight: 700, flexShrink: 0 }}>3</div>
-              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink)' }}>Your location and medical details go to every contact</p>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--clr-ink)' }}>Check the SMS status and finish sending any drafts in your messaging app.</p>
             </div>
           </div>
         </motion.div>
@@ -148,7 +148,7 @@ export default function SOSCenter() {
               }
             }}
           >
-            {testing ? 'Sending test…' : 'Send a test alert'}
+            {testing ? 'Preparing draft…' : 'Open test SMS'}
           </button>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--clr-ink-subtle)', marginTop: 'var(--sp-2)', lineHeight: 'var(--leading-snug)', textWrap: 'pretty' }}>
             {contacts.length === 0

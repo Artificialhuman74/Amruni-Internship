@@ -9,7 +9,7 @@ import AddDoctorModal from '../components/admin/AddDoctorModal';
 import { EMPTY_LICENCE, licenceLine, licenceProblem } from '../data/practitioners';
 import { patientAppHref } from '../lib/siteLinks';
 import {
-  IconSettings, IconAlert, IconPlus, IconTip, IconMobile, IconCheckCircle,
+  IconSettings, IconAlert, IconPlus, IconMobile,
   IconUser, IconChat, IconClose, IconAppointment, IconSearch, IconHospital,
 } from '../icons.jsx';
 

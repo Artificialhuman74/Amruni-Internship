@@ -1,15 +1,13 @@
-import { useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { mapsLink, smsBod, waLink, fireSmsBurst, watchLocation } from './sos';
+import { mapsLink, smsBod, fireSmsBurst, watchLocation } from './sos';
 import { conditionLabel } from '../data/conditions';
 import { lifeContext } from './lifeContext';
-import { saveAlert } from './sosService';
+import { api } from '../services/api';
 import { warn } from './haptics';
 import { useToast } from '../components/Toast';
 
 export function useSOSActivation() {
-  const { state, dispatch } = useApp();
-  const stopWatch = useRef(null);
+  const { state, dispatch, sosSession } = useApp();
   const toast = useToast();
 
   /**
@@ -21,6 +19,10 @@ export function useSOSActivation() {
   async function activateSOS({ test = false } = {}) {
     const userName = state.user.name || "Someone";
     const contacts = state.sos.contacts || [];
+    if (!contacts.length) {
+      toast('No saved contacts. Call for help directly.', { icon: 'warning' });
+      return false;
+    }
     // What a responder asks for first. Already on her chart; it just wasn't
     // being carried.
     const ctx = lifeContext(state);
@@ -33,7 +35,13 @@ export function useSOSActivation() {
       conditions: state.health?.conditions ?? [],
     };
 
+    const session = new AbortController();
     if (!test) {
+      if (sosSession.current) {
+        toast('An SOS session is already open. Check its status before retrying.');
+        return false;
+      }
+      sosSession.current = session;
       // 1. Dispatch activate IMMEDIATELY so the UI reflects the SOS state
       const startedAt = new Date().toISOString();
       dispatch({ type: 'SOS_ACTIVATE', payload: { startedAt, coords: null } });
@@ -42,96 +50,68 @@ export function useSOSActivation() {
       warn();
 
       // 3. Auto-cancel after 30 minutes
-      setTimeout(() => cancelSOS(), 30 * 60 * 1000);
+      const timer = setTimeout(cancelSOS, 30 * 60 * 1000);
+      session.signal.addEventListener('abort', () => clearTimeout(timer));
     }
 
     // Helper to run the rest of the flow with or without coords
     const proceedWithCoords = async (coords) => {
+      if (session.signal.aborted) return false;
       if (coords && !test) {
         dispatch({ type: 'SOS_UPDATE_COORDS', payload: coords });
         // Start live watch
-        stopWatch.current = watchLocation(
+        const stop = watchLocation(
           newCoords => dispatch({ type: 'SOS_UPDATE_COORDS', payload: newCoords }),
           err => console.warn('GPS watch error:', err)
         );
+        session.signal.addEventListener('abort', stop);
       }
 
       const link = coords ? mapsLink(coords) : 'Location unavailable (No GPS signal)';
 
-      // Fire SMS burst (deep links) - note: might be blocked by mobile popup blockers if not triggered by direct click
-      try {
-        fireSmsBurst(contacts, smsBod(userName, link, medical, { test }));
-        setTimeout(() => window.open(waLink(userName, link, medical, { test }), '_blank'), 600);
-      } catch (e) {
-        console.warn('Fallback deep-links blocked by browser:', e);
-      }
-
-      // A drill stops here: the deep links have already shown her contacts the
-      // message. Nothing calls the emergency backend and nothing is recorded as
-      // a real alert.
+      const message = smsBod(userName, link, {
+        ...medical, conditions: medical.conditions.map(conditionLabel),
+      }, { test });
       if (test) {
-        toast('Test alert sent. Ask your contacts if it arrived.', { icon: 'check' });
-        return;
+        fireSmsBurst(contacts, message);
+        toast('Finish sending in your SMS app. Delivery is unconfirmed.');
+        return false;
       }
-
-      // Backend Twilio call
+      let accepted = [];
       try {
-        await fetch('/api/sos/alert', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contacts,
-            userName,
-            // Labels, not ids — the SMS backend has no condition catalogue and
-            // would otherwise text a stranger the word "hypothyroid" as "hypothyroid".
-            medical: { ...medical, conditions: medical.conditions.map(conditionLabel) },
-            lat: coords ? coords.lat : null,
-            lng: coords ? coords.lng : null,
-          }),
-        });
-      } catch (e) {
-        console.error("Twilio fetch failed", e);
+        const result = await api.post('/me/sos/dispatch', {
+          message, contactIds: contacts.map(c => c.id),
+        }, { timeout: 16000, signal: session.signal });
+        accepted = Array.isArray(result.data.accepted) ? result.data.accepted : [];
+      } catch {
+        // A timeout is ambiguous. Never retry emergency messages silently.
       }
-
-      // Persist alert
-      try {
-        await saveAlert({
-          message: `SOS triggered by ${userName}. Location: ${link}`,
-          sentTo: contacts.map(c => c.phone),
-        });
-      } catch (e) {
-        console.error("Save alert failed", e);
+      if (session.signal.aborted) return false;
+      const remaining = contacts.filter(c => !accepted.includes(c.phone));
+      if (remaining.length) {
+        toast('SMS unconfirmed for ' + remaining.length + '. Call directly or finish sending in Messages.', { icon: 'warning' });
+        fireSmsBurst(remaining, message);
+      } else {
+        toast('SMS provider accepted the alert. Delivery is unconfirmed.');
       }
+      return remaining.length === 0;
     };
 
-    // Try to get location, but don't block the SOS sequence on it.
-    //
-    // Outside a secure context the browser disables geolocation outright, so
-    // an alert sent from a LAN dev address carries no coordinates. That is the
-    // single most important thing in this message, so it is named rather than
-    // reported as a generic GPS failure.
-    if (typeof window !== 'undefined' && window.isSecureContext === false) {
-      toast('No location: this address is not secure (https). Sending the alert without it.', { icon: 'warning' });
-      proceedWithCoords(null);
-    } else if (navigator.geolocation) {
+    const coords = await new Promise(resolve => {
+      if (!navigator.geolocation || !window.isSecureContext) return resolve(null);
       navigator.geolocation.getCurrentPosition(
-        (pos) => proceedWithCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => {
-          toast('Could not get precise location (GPS blocked). Sending SOS anyway.', { icon: 'warning' });
-          proceedWithCoords(null);
-        },
-        { enableHighAccuracy: true, timeout: 5000 }
+        p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        () => resolve(null), { timeout: 5000, enableHighAccuracy: true }
       );
-    } else {
-      toast('Geolocation not supported by browser. Sending SOS without GPS.', { icon: 'warning' });
-      proceedWithCoords(null);
-    }
+    });
+    return proceedWithCoords(coords);
   }
 
   function cancelSOS() {
-    if (stopWatch.current) { stopWatch.current(); stopWatch.current = null; }
+    sosSession.current?.abort();
+    sosSession.current = null;
     dispatch({ type: 'SOS_CANCEL' });
-    toast('SOS cancelled', { icon: 'check' });
+    toast('Session ended. Messages already submitted cannot be recalled.', { icon: 'check' });
   }
 
   return { activateSOS, cancelSOS };

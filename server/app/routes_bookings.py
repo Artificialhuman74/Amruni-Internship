@@ -57,6 +57,7 @@ def _appointment_with_doctor(db, row) -> dict:
     ).fetchone()
     return {
         **appointment_json(row),
+        "patientRating": row["patient_rating"],
         "doctor": doctor_json(doctor) if doctor else None,
         "record": record_json(record) if record else None,
     }
@@ -167,8 +168,8 @@ def settle_payment(db, payment, appt, provider_payment_id=None, signature=None):
     payments.verify(payment, provider_payment_id, signature)
 
     db.execute(
-        "UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?",
-        (utcnow_iso(), payment["id"]),
+        "UPDATE payments SET status = 'paid', paid_at = ?, provider_payment_id = ? WHERE id = ?",
+        (utcnow_iso(), provider_payment_id, payment["id"]),
     )
     if appt["slot_id"]:
         db.execute("UPDATE slots SET status = 'booked', locked_at = NULL WHERE id = ?", (appt["slot_id"],))
@@ -281,43 +282,45 @@ def get_appointment(appointment_id: str, user: dict = Depends(current_user)):
 @router.delete("/appointments/{appointment_id}")
 def cancel_appointment(appointment_id: str, user: dict = Depends(current_user)):
     with get_db() as db:
+        db.execute("BEGIN IMMEDIATE")
         row = _own_appointment(db, appointment_id, user["id"])
+        payment = db.execute("SELECT * FROM payments WHERE appointment_id = ?", (appointment_id,)).fetchone()
+        if row["status"] == "cancelled":
+            return {"success": True, "refundPending": bool(payment and payment["status"] == "refund_pending")}
+        if row["status"] != "confirmed":
+            raise HTTPException(409, "Only confirmed appointments can be cancelled.")
         if row["slot_id"]:
-            db.execute("UPDATE slots SET status = 'open', locked_at = NULL WHERE id = ?", (row["slot_id"],))
-        db.execute(
-            "UPDATE payments SET status = 'refunded' WHERE appointment_id = ? AND status = 'paid'",
-            (appointment_id,),
-        )
+            db.execute("UPDATE slots SET status = 'open', locked_at = NULL WHERE id = ? AND status = 'booked'",
+                       (row["slot_id"],))
+        pending = bool(payment and payment["status"] == "paid" and payment["provider"] != "mock")
+        db.execute("UPDATE payments SET status = ? WHERE appointment_id = ? AND status = 'paid'",
+                   ("refund_pending" if pending else "refunded", appointment_id))
         db.execute("UPDATE appointments SET status = 'cancelled' WHERE id = ?", (appointment_id,))
         event_id = row["meet_event_id"]
+    if pending:
+        refund = payments.request_refund(payment)
+        if refund:
+            pending = refund["status"] != "processed"
+            with get_db() as db:
+                db.execute("UPDATE payments SET refund_id = ?, status = ? WHERE id = ?",
+                           (refund["id"], "refund_pending" if pending else "refunded", payment["id"]))
     if event_id:
         meet.cancel_meeting(event_id)
-    return {"success": True}
+    return {"success": True, "refundPending": pending}
 
 
-@router.post("/appointments/{appointment_id}/complete")
-def complete_appointment(appointment_id: str, user: dict = Depends(current_user)):
+class RatingBody(BaseModel):
+    rating: int
+
+
+@router.put("/appointments/{appointment_id}/rating")
+def rate_appointment(appointment_id: str, body: RatingBody, user: dict = Depends(current_user)):
+    if not 1 <= body.rating <= 5:
+        raise HTTPException(422, "Choose one to five stars.")
     with get_db() as db:
-        _own_appointment(db, appointment_id, user["id"])
-        db.execute("UPDATE appointments SET status = 'completed' WHERE id = ?", (appointment_id,))
-    return {"success": True}
-
-
-# ---------- video room compatibility ----------
-
-class RoomBody(BaseModel):
-    appointmentId: str
-
-
-@router.post("/video/rooms", status_code=201)
-def create_room(body: RoomBody, user: dict = Depends(current_user)):
-    """The in-app call screen asks for a room; hand it the appointment's real
-    Meet link so both paths converge on the same meeting."""
-    with get_db() as db:
-        appt = _own_appointment(db, body.appointmentId, user["id"])
-    return {
-        "meetingId": appt["id"],
-        "meetingUrl": appt["meet_link"] or "",
-        "status": "active",
-        "createdAt": utcnow_iso(),
-    }
+        row = _own_appointment(db, appointment_id, user["id"])
+        if row["status"] != "completed":
+            raise HTTPException(409, "Consultation has not finished.")
+        db.execute("UPDATE appointments SET patient_rating = ? WHERE id = ? AND patient_rating IS NULL",
+                   (body.rating, appointment_id))
+        return {"rating": _own_appointment(db, appointment_id, user["id"])["patient_rating"]}

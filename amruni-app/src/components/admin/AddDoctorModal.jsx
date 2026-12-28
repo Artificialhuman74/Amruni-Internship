@@ -7,8 +7,8 @@ import { DEFAULT_COUNTRY } from '../../data/countries';
 import { LICENCE_COUNTRIES, REGIONS, AUTHORITY_SUGGESTIONS, countryByCode } from '../../data/practitioners';
 import { confirm } from '../../lib/haptics';
 import {
-  IconUser, IconPlus, IconClose, IconAlert, IconCheckCircle,
-  IconStethoscope, IconTip, IconRecords,
+  IconUser, IconPlus, IconClose, IconAlert,
+  IconRecords,
 } from '../../icons.jsx';
 
 export default function AddDoctorModal({ onClose, onDoctorAdded }) {

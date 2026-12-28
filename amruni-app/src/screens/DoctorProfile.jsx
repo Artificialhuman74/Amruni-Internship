@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { appointmentApi } from '../services/appointmentApi';
-import { useVideoCall } from '../hooks/useVideoCall';
+import { useBooking } from '../context/BookingContext';
 import DoctorAvatar from '../components/DoctorAvatar';
 import { IconStar, IconVideo, IconChat, IconLanguage } from '../icons.jsx';
 
 export default function DoctorProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { initiateBooking } = useVideoCall();
+  const { initiateBooking } = useBooking();
   const [doctor, setDoctor] = useState(null);
   const [loading, setLoading] = useState(true);
 

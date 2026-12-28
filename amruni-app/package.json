@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:server": "node --experimental-vm-modules server.js",
+    "dev:server": "python -m uvicorn app.main:app --app-dir ../server --host 127.0.0.1 --port 4000",
     "dev:full": "concurrently \"npm run dev\" \"npm run dev:server\"",
     "build": "vite build",
     "lint": "eslint .",
@@ -21,14 +21,11 @@
   },
   "dependencies": {
     "axios": "^1.18.1",
-    "express": "^5.2.1",
-    "firebase": "^12.15.0",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.26.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-router-dom": "^7.18.0",
-    "twilio": "^6.0.2"
+    "react-router-dom": "^7.18.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

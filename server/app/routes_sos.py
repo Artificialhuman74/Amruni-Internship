@@ -122,3 +122,47 @@ def save_alert(body: AlertBody, user: dict = Depends(current_user)):
              int(body.isTest), utcnow_iso()),
         )
     return {"id": alert_id}
+
+class DispatchBody(BaseModel):
+    message: str
+    contactIds: list[str]
+
+
+@router.post("/me/sos/dispatch")
+def dispatch_alert(body: DispatchBody, user: dict = Depends(current_user)):
+    """Only send to saved contacts belonging to the signed-in patient."""
+    import os
+    import re
+    import httpx
+    from concurrent.futures import ThreadPoolExecutor
+
+    contacts = list_contacts(user)
+    phones = {c["phone"] for c in contacts if c["id"] in body.contactIds}
+    if not phones or len(phones) > 10 or not 1 <= len(body.message.strip()) <= 1500:
+        raise HTTPException(422, "Check the saved contacts and message length.")
+    sid, token, sender = (os.getenv(k) for k in
+                          ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"))
+    if not all((sid, token, sender)):
+        raise HTTPException(503, "Automatic SMS is unavailable.")
+
+    def send(phone):
+        number = re.sub(r"[^0-9]", "", phone)
+        if len(number) == 10 and not phone.startswith("+"):
+            number = "91" + number
+        try:
+            response = httpx.post(
+                f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
+                auth=(sid, token), timeout=6,
+                data={"To": "+" + number, "From": sender, "Body": body.message})
+            if response.is_success and response.json().get("status") in (
+                    "queued", "accepted", "sending", "sent", "delivered"):
+                return phone
+        except (httpx.HTTPError, ValueError):
+            pass
+        return None
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        accepted = [p for p in pool.map(send, phones) if p]
+    save_alert(AlertBody(message=f"SMS accepted for {len(accepted)} of {len(body.contactIds)} contacts. "
+                         "Delivery unconfirmed.", sentTo=accepted), user)
+    return {"accepted": accepted}

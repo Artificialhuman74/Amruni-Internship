@@ -58,3 +58,22 @@ def verify(payment_row, provider_payment_id: str | None, signature: str | None) 
 
     # mock provider: nothing to verify — development/demo only.
     return
+
+
+def request_refund(payment):
+    """Submit once. Ambiguous results stay pending for provider reconciliation."""
+    pid = payment["provider_payment_id"]
+    if not pid or provider_name() != "razorpay":
+        return None
+    try:
+        response = httpx.post(
+            f"https://api.razorpay.com/v1/payments/{pid}/refund",
+            auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET),
+            json={"amount": payment["amount_inr"] * 100}, timeout=12)
+        if response.is_success:
+            data = response.json()
+            if data.get("id") and data.get("payment_id") == pid and data.get("status"):
+                return data
+    except (httpx.HTTPError, ValueError):
+        pass
+    return None

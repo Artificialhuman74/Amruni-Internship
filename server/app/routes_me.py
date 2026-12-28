@@ -452,6 +452,7 @@ def _anonymize_retained_account(db, user_id: int, retained_appts: list[str]) -> 
     """Purge wellness/community/payment data while leaving clinical records de-identified."""
     for table in _PURGE_BY_USER_ID:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM app_feedback WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM community_blocks WHERE user_id = ? OR blocked_id = ?", (user_id, user_id))
     db.execute("DELETE FROM community_reports WHERE reporter_id = ?", (user_id,))
     db.execute("DELETE FROM community_posts WHERE author_id = ?", (user_id,))
@@ -546,3 +547,20 @@ def delete_my_account(
         "retainedClinicalRecords": records_count,
         "retainedDoctorDocuments": doctor_docs_count,
     }
+
+
+class Feedback(BaseModel):
+    value: str
+
+
+@router.put("/me/feedback/{kind}")
+def submit_feedback(kind: str, body: Feedback, user: dict = Depends(current_user)):
+    value = body.value.strip()
+    if kind not in ("rating", "feedback") or not 1 <= len(value) <= 1500:
+        raise HTTPException(422, "Please check your feedback.")
+    if kind == "rating" and value not in ("1", "2", "3", "4", "5"):
+        raise HTTPException(422, "Choose one to five stars.")
+    with get_db() as db:
+        db.execute("INSERT OR REPLACE INTO app_feedback(user_id, kind, content) VALUES (?, ?, ?)",
+                   (user["id"], kind, crypto.enc(value)))
+    return {"saved": True}

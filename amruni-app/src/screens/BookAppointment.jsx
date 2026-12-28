@@ -1,6 +1,7 @@
+import { checkout } from '../services/checkout';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useVideoCall } from '../hooks/useVideoCall';
+import { useBooking } from '../context/BookingContext';
 import { useApp } from '../context/AppContext';
 import { appointmentApi } from '../services/appointmentApi';
 import { apiError } from '../services/api';
@@ -52,7 +53,7 @@ export default function BookAppointment() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { currentDoctor, setActiveAppointment, initiateBooking } = useVideoCall();
+  const { currentDoctor, initiateBooking } = useBooking();
   useSosLift(); // this screen has a fixed bottom CTA — keep SOS clear of it
 
   const consultMode = searchParams.get('mode') || 'video';
@@ -180,16 +181,13 @@ export default function BookAppointment() {
     if (!booking || payStep !== 'pay') return;
     setPayStep('processing');
     try {
-      // Mock provider: confirmation succeeds immediately. With Razorpay
-      // configured, open Checkout with booking.payment.keyId/orderId first and
-      // pass its paymentId + signature here.
-      const appt = await appointmentApi.confirmPayment(booking.payment.paymentId);
-      setActiveAppointment(appt);
+      const details = await checkout(booking.payment);
+      const appt = await appointmentApi.confirmPayment(booking.payment.paymentId, details);
       setPayStep('done');
       confirmHaptic();
       setTimeout(() => navigate(`/waiting/${appt.appointmentId}`), 1400);
     } catch (err) {
-      setError(apiError(err, 'Payment failed. You have not been charged.'));
+      setError(apiError(err, 'Payment unconfirmed. Check your payment status before retrying.'));
       setPayStep('pay');
     }
   }

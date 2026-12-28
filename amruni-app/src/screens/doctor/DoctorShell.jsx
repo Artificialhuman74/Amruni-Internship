@@ -15,7 +15,7 @@ export default function DoctorShell() {
   const reduced = useReducedMotion();
 
   if (!getDoctorToken()) {
-    return <Navigate to="/doctor" replace />;
+    return <Navigate to="/" replace />;
   }
 
   return (
@@ -35,7 +35,8 @@ export default function DoctorShell() {
         </AnimatePresence>
       </div>
 
-      <nav className="bottom-nav" aria-label="Doctor console">
+      {/* The record editor owns the bottom edge for its Save action. */}
+      {!location.pathname.startsWith('/record/') && <nav className="bottom-nav"  aria-label="Doctor console">
         {TABS.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -47,7 +48,7 @@ export default function DoctorShell() {
             <span className="bottom-nav__tab-label">{label}</span>
           </NavLink>
         ))}
-      </nav>
+      </nav>}
     </div>
   );
 }
